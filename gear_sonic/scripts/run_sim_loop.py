@@ -8,7 +8,7 @@ from typing import Dict
 
 import tyro
 
-from gear_sonic.utils.mujoco_sim.simulator_factory import SimulatorFactory, init_channel
+from gear_sonic.utils.mujoco_sim.simulator_factory import SimulatorFactory
 from gear_sonic.utils.mujoco_sim.configs import SimLoopConfig
 from gear_sonic.data.robot_model.instantiation.g1 import (
     instantiate_g1_robot_model,
@@ -22,8 +22,6 @@ class SimWrapper:
     def __init__(self, robot_model: RobotModel, env_name: str, config: Dict[str, any], **kwargs):
         self.robot_model = robot_model
         self.config = config
-
-        init_channel(config=self.config)
 
         # Create simulator using factory
         self.sim = SimulatorFactory.create_simulator(
@@ -43,7 +41,7 @@ def main(config: ArgsConfig):
             config.enable_offscreen
         ), "enable_offscreen must be True when enable_image_publish is True"
 
-    robot_model = instantiate_g1_robot_model()
+    robot_model = instantiate_g1_robot_model(hand_type=config.hand_type)
 
     sim_wrapper = SimWrapper(
         robot_model=robot_model,

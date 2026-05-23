@@ -41,6 +41,7 @@ import socket
 import subprocess
 import sys
 import time
+from typing import Literal
 
 
 def _bootstrap_venv():
@@ -88,6 +89,9 @@ class DataCollectionLaunchConfig:
     # Deployment mode
     sim: bool = False
     """Run against MuJoCo sim (deploy.sh sim) instead of real robot."""
+
+    hand_type: Literal["dex3", "dex1"] = "dex3"
+    """Hand type for simulation and PICO teleop."""
 
     # C++ deploy options
     deploy_input_type: str = "zmq_manager"
@@ -308,6 +312,7 @@ def main(config: DataCollectionLaunchConfig):
             f"cd {repo_root} && "
             f"source .venv_sim/bin/activate && "
             f"python gear_sonic/scripts/run_sim_loop.py "
+            f"--hand-type {config.hand_type} "
             f"--enable-image-publish --enable-offscreen "
             f"--camera-port {config.camera_port}"
         )
@@ -357,6 +362,7 @@ def main(config: DataCollectionLaunchConfig):
     )
     if config.pico_manager:
         pico_cmd += " --manager"
+    pico_cmd += f" --hand-type {config.hand_type}"
     if config.pico_vis_vr3pt:
         pico_cmd += " --vis_vr3pt"
     if config.pico_vis_smpl:

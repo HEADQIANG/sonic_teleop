@@ -39,8 +39,12 @@ class G1SupplementalInfo(RobotSupplementalInfo):
         self,
         waist_location: WaistLocation = WaistLocation.LOWER_BODY,
         elbow_pose: ElbowPose = ElbowPose.LOW,
+        hand_type: str = "dex3",
     ):
-        name = "G1_G1ThreeFinger"
+        if hand_type == "dex1":
+            name = "G1_G1Dex1"
+        else:
+            name = "G1_G1ThreeFinger"
 
         # Define all actuated joints
         body_actuated_joints = [
@@ -80,27 +84,36 @@ class G1SupplementalInfo(RobotSupplementalInfo):
             "right_wrist_yaw_joint",
         ]
 
-        left_hand_actuated_joints = [
-            # Left hand
-            "left_hand_thumb_0_joint",
-            "left_hand_thumb_1_joint",
-            "left_hand_thumb_2_joint",
-            "left_hand_index_0_joint",
-            "left_hand_index_1_joint",
-            "left_hand_middle_0_joint",
-            "left_hand_middle_1_joint",
-        ]
-
-        right_hand_actuated_joints = [
-            # Right hand
-            "right_hand_thumb_0_joint",
-            "right_hand_thumb_1_joint",
-            "right_hand_thumb_2_joint",
-            "right_hand_index_0_joint",
-            "right_hand_index_1_joint",
-            "right_hand_middle_0_joint",
-            "right_hand_middle_1_joint",
-        ]
+        if hand_type == "dex1":
+            left_hand_actuated_joints = [
+                "left_dex1_finger_joint_1",
+                "left_dex1_finger_joint_2",
+            ]
+            right_hand_actuated_joints = [
+                "right_dex1_finger_joint_1",
+                "right_dex1_finger_joint_2",
+            ]
+        else:
+            left_hand_actuated_joints = [
+                # Left hand
+                "left_hand_thumb_0_joint",
+                "left_hand_thumb_1_joint",
+                "left_hand_thumb_2_joint",
+                "left_hand_index_0_joint",
+                "left_hand_index_1_joint",
+                "left_hand_middle_0_joint",
+                "left_hand_middle_1_joint",
+            ]
+            right_hand_actuated_joints = [
+                # Right hand
+                "right_hand_thumb_0_joint",
+                "right_hand_thumb_1_joint",
+                "right_hand_thumb_2_joint",
+                "right_hand_index_0_joint",
+                "right_hand_index_1_joint",
+                "right_hand_middle_0_joint",
+                "right_hand_middle_1_joint",
+            ]
 
         # Define joint limits from URDF
         joint_limits = {
@@ -138,23 +151,34 @@ class G1SupplementalInfo(RobotSupplementalInfo):
             "right_wrist_roll_joint": [-1.972222054, 1.972222054],
             "right_wrist_pitch_joint": [-1.614429558, 1.614429558],
             "right_wrist_yaw_joint": [-1.614429558, 1.614429558],
-            # Left hand
-            "left_hand_thumb_0_joint": [-1.04719755, 1.04719755],
-            "left_hand_thumb_1_joint": [-0.72431163, 1.04719755],
-            "left_hand_thumb_2_joint": [0, 1.74532925],
-            "left_hand_index_0_joint": [-1.57079632, 0],
-            "left_hand_index_1_joint": [-1.74532925, 0],
-            "left_hand_middle_0_joint": [-1.57079632, 0],
-            "left_hand_middle_1_joint": [-1.74532925, 0],
-            # Right hand
-            "right_hand_thumb_0_joint": [-1.04719755, 1.04719755],
-            "right_hand_thumb_1_joint": [-0.72431163, 1.04719755],
-            "right_hand_thumb_2_joint": [0, 1.74532925],
-            "right_hand_index_0_joint": [-1.57079632, 0],
-            "right_hand_index_1_joint": [-1.74532925, 0],
-            "right_hand_middle_0_joint": [-1.57079632, 0],
-            "right_hand_middle_1_joint": [-1.74532925, 0],
         }
+
+        if hand_type == "dex1":
+            joint_limits.update({
+                "left_dex1_finger_joint_1": [-0.02, 0.0245],
+                "left_dex1_finger_joint_2": [-0.02, 0.0245],
+                "right_dex1_finger_joint_1": [-0.02, 0.0245],
+                "right_dex1_finger_joint_2": [-0.02, 0.0245],
+            })
+        else:
+            joint_limits.update({
+                # Left hand
+                "left_hand_thumb_0_joint": [-1.04719755, 1.04719755],
+                "left_hand_thumb_1_joint": [-0.72431163, 1.04719755],
+                "left_hand_thumb_2_joint": [0, 1.74532925],
+                "left_hand_index_0_joint": [-1.57079632, 0],
+                "left_hand_index_1_joint": [-1.74532925, 0],
+                "left_hand_middle_0_joint": [-1.57079632, 0],
+                "left_hand_middle_1_joint": [-1.74532925, 0],
+                # Right hand
+                "right_hand_thumb_0_joint": [-1.04719755, 1.04719755],
+                "right_hand_thumb_1_joint": [-0.72431163, 1.04719755],
+                "right_hand_thumb_2_joint": [0, 1.74532925],
+                "right_hand_index_0_joint": [-1.57079632, 0],
+                "right_hand_index_1_joint": [-1.74532925, 0],
+                "right_hand_middle_0_joint": [-1.57079632, 0],
+                "right_hand_middle_1_joint": [-1.74532925, 0],
+            })
 
         # Define joint groups
         joint_groups = {
@@ -213,8 +237,29 @@ class G1SupplementalInfo(RobotSupplementalInfo):
                 "groups": [],
             },
             "arms": {"joints": [], "groups": ["left_arm", "right_arm"]},
-            # Hand groups
-            "left_hand": {
+            # Full body groups
+            "lower_body": {"joints": [], "groups": ["waist", "legs"]},
+            "upper_body_no_hands": {"joints": [], "groups": ["arms"]},
+            "body": {"joints": [], "groups": ["lower_body", "upper_body_no_hands"]},
+        }
+
+        if hand_type == "dex1":
+            joint_groups["left_hand"] = {
+                "joints": [
+                    "left_dex1_finger_joint_1",
+                    "left_dex1_finger_joint_2",
+                ],
+                "groups": [],
+            }
+            joint_groups["right_hand"] = {
+                "joints": [
+                    "right_dex1_finger_joint_1",
+                    "right_dex1_finger_joint_2",
+                ],
+                "groups": [],
+            }
+        else:
+            joint_groups["left_hand"] = {
                 "joints": [
                     "left_hand_index_0_joint",
                     "left_hand_index_1_joint",
@@ -225,8 +270,8 @@ class G1SupplementalInfo(RobotSupplementalInfo):
                     "left_hand_thumb_2_joint",
                 ],
                 "groups": [],
-            },
-            "right_hand": {
+            }
+            joint_groups["right_hand"] = {
                 "joints": [
                     "right_hand_index_0_joint",
                     "right_hand_index_1_joint",
@@ -237,14 +282,10 @@ class G1SupplementalInfo(RobotSupplementalInfo):
                     "right_hand_thumb_2_joint",
                 ],
                 "groups": [],
-            },
-            "hands": {"joints": [], "groups": ["left_hand", "right_hand"]},
-            # Full body groups
-            "lower_body": {"joints": [], "groups": ["waist", "legs"]},
-            "upper_body_no_hands": {"joints": [], "groups": ["arms"]},
-            "body": {"joints": [], "groups": ["lower_body", "upper_body_no_hands"]},
-            "upper_body": {"joints": [], "groups": ["upper_body_no_hands", "hands"]},
-        }
+            }
+
+        joint_groups["hands"] = {"joints": [], "groups": ["left_hand", "right_hand"]}
+        joint_groups["upper_body"] = {"joints": [], "groups": ["upper_body_no_hands", "hands"]}
 
         # Define joint name mapping from generic types to robot-specific names
         joint_name_mapping = {

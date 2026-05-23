@@ -56,10 +56,26 @@ class DefaultEnv:
             self.camera_configs = {
                 "ego_view": {"height": 480, "width": 640, "mjcf_name": "head_camera"},
             }
+            if self.config.get("HAND_TYPE") == "dex1":
+                self.camera_configs.update(
+                    {
+                        "left_wrist": {
+                            "height": 480,
+                            "width": 640,
+                            "mjcf_name": "left_wrist_camera",
+                        },
+                        "right_wrist": {
+                            "height": 480,
+                            "width": 640,
+                            "mjcf_name": "right_wrist_camera",
+                        },
+                    }
+                )
 
         self.reward_lock = Lock()
         self.unitree_bridge = None
         self.onscreen = onscreen
+        self.elastic_band = None
 
         self.init_scene()
         self.last_reward = 0
@@ -183,8 +199,21 @@ class DefaultEnv:
 
         # Enable the elastic band
         if self.config["ENABLE_ELASTIC_BAND"] and self.use_floating_root_link:
-            self.elastic_band = ElasticBand()
-            if "g1" in self.config["ROBOT_TYPE"]:
+            self.elastic_band = ElasticBand(
+                kp_pos=self.config.get("ELASTIC_BAND_KP_POS", 10000),
+                kd_pos=self.config.get("ELASTIC_BAND_KD_POS", 1000),
+                kp_ang=self.config.get("ELASTIC_BAND_KP_ANG", 1000),
+                kd_ang=self.config.get("ELASTIC_BAND_KD_ANG", 10),
+                point=self.config.get("ELASTIC_BAND_POINT", [0, 0, 1]),
+                length=self.config.get("ELASTIC_BAND_LENGTH", 0),
+                enable=self.config.get("ELASTIC_BAND_ENABLE_DEFAULT", True),
+                max_force=self.config.get("ELASTIC_BAND_MAX_FORCE", None),
+                max_torque=self.config.get("ELASTIC_BAND_MAX_TORQUE", None),
+            )
+            attached_link_name = self.config.get("ELASTIC_BAND_ATTACHED_LINK")
+            if attached_link_name:
+                self.band_attached_link = self.mj_model.body(attached_link_name).id
+            elif "g1" in self.config["ROBOT_TYPE"]:
                 if self.config["enable_waist"]:
                     self.band_attached_link = self.mj_model.body("pelvis").id
                 else:
@@ -234,9 +263,9 @@ class DefaultEnv:
                 ]
             ):
                 self.body_joint_index.append(i)
-            elif "left_hand" in name:
+            elif "left_hand" in name or "left_dex1" in name:
                 self.left_hand_index.append(i)
-            elif "right_hand" in name:
+            elif "right_hand" in name or "right_dex1" in name:
                 self.right_hand_index.append(i)
 
         assert len(self.body_joint_index) == self.robot.NUM_JOINTS
@@ -512,6 +541,8 @@ class DefaultEnv:
             print(f"Warning: Robot has fallen, height: {self.mj_data.qpos[2]:.3f} m")
 
         if self.fall:
+            if self.elastic_band is not None and self.elastic_band.enable:
+                return
             self.reset()
 
     def check_self_collision(self):
@@ -524,7 +555,11 @@ class DefaultEnv:
         return self_collision
 
     def reset(self):
-        mujoco.mj_resetData(self.mj_model, self.mj_data)
+        if self.mj_model.nkey > 0:
+            mujoco.mj_resetDataKeyframe(self.mj_model, self.mj_data, 0)
+        else:
+            mujoco.mj_resetData(self.mj_model, self.mj_data)
+        mujoco.mj_forward(self.mj_model, self.mj_data)
 
 
 class BaseSimulator:

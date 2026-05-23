@@ -110,6 +110,10 @@ class InferenceConfig:
     embodiment_tag: str = "unitree_g1_sonic"
     """Embodiment tag for policy inference."""
 
+    # Hand type
+    hand_type: str = "dex3"
+    """Hand type: dex3 (7-DOF dexterous hand) or dex1 (1-DOF gripper)."""
+
     # Prompt / eval
     prompt: str = "demo"
     """The language prompt for the VLA policy."""
@@ -359,7 +363,9 @@ def _compute_closed_hand_joints(side: str) -> np.ndarray:
 def main(config: InferenceConfig):
     pause_loop = True
 
-    robot_model = instantiate_g1_robot_model(waist_location="lower_and_upper_body")
+    robot_model = instantiate_g1_robot_model(
+        waist_location="lower_and_upper_body", hand_type=config.hand_type
+    )
 
     # Isaac-GR00T PolicyClient
     from gr00t.policy.server_client import PolicyClient

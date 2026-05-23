@@ -15,6 +15,7 @@ from gear_sonic.data.robot_model.supplemental_info.g1.g1_supplemental_info impor
 def instantiate_g1_robot_model(
     waist_location: Literal["lower_body", "upper_body", "lower_and_upper_body"] = "lower_body",
     high_elbow_pose: bool = False,
+    hand_type: Literal["dex3", "dex1"] = "dex3",
 ):
     """
     Instantiate a G1 robot model with configurable waist location and pose.
@@ -25,14 +26,21 @@ def instantiate_g1_robot_model(
                         or "lower_and_upper_body" (waist reference from arms/manipulation
                         via IK then passed to lower body policy)
         high_elbow_pose: Whether to use high elbow pose configuration for default joint positions
+        hand_type: Type of end effector, either "dex3" (three-finger hand) or "dex1" (two-finger gripper)
 
     Returns:
         RobotModel: Configured G1 robot model
     """
     model_data_dir = Path(__file__).resolve().parent.parent / "model_data" / "g1"
+
+    urdf_filename = {
+        "dex3": "g1_29dof_with_hand.urdf",
+        "dex1": "g1_31dof_with_dex1.urdf",
+    }[hand_type]
+
     robot_model_config = {
         "asset_path": str(model_data_dir),
-        "urdf_path": str(model_data_dir / "g1_29dof_with_hand.urdf"),
+        "urdf_path": str(model_data_dir / urdf_filename),
     }
     assert waist_location in [
         "lower_body",
@@ -51,7 +59,7 @@ def instantiate_g1_robot_model(
 
     # Create single configurable supplemental info instance
     robot_model_supplemental_info = G1SupplementalInfo(
-        waist_location=waist_location_enum, elbow_pose=elbow_pose_enum
+        waist_location=waist_location_enum, elbow_pose=elbow_pose_enum, hand_type=hand_type
     )
 
     robot_model = RobotModel(

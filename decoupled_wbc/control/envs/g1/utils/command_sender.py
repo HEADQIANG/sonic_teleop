@@ -115,24 +115,30 @@ def make_hand_mode(motor_index: int) -> int:
 
 
 class HandCommandSender:
-    def __init__(self, is_left: bool = True):
+    def __init__(self, is_left: bool = True, hand_type: str = "dex3"):
         self.is_left = is_left
-        if self.is_left:
-            self.cmd_pub = ChannelPublisher("rt/dex3/left/cmd", HandCmd_)
-        else:
-            self.cmd_pub = ChannelPublisher("rt/dex3/right/cmd", HandCmd_)
+        self.hand_type = hand_type
+        side = "left" if is_left else "right"
+        self.cmd_pub = ChannelPublisher(f"rt/{hand_type}/{side}/cmd", HandCmd_)
 
         self.cmd_pub.Init()
         self.cmd = unitree_hg_msg_dds__HandCmd_()
 
-        self.hand_dof = 7
+        self.hand_dof = 7 if hand_type == "dex3" else 2
 
-        self.kp = [1.0] * self.hand_dof
-        self.kd = [0.2] * self.hand_dof
-        self.kp[0] = 2.0
-        self.kd[0] = 0.5
+        if hand_type == "dex1":
+            self.kp = [80.0, 80.0]
+            self.kd = [3.0, 3.0]
+        else:
+            self.kp = [1.0] * self.hand_dof
+            self.kd = [0.2] * self.hand_dof
+            self.kp[0] = 2.0
+            self.kd[0] = 0.5
 
     def send_command(self, cmd: np.ndarray):
+        if self.hand_type == "dex1" and len(cmd) == 1:
+            cmd = np.array([cmd[0], cmd[0]])
+
         for i in range(self.hand_dof):
             # Build the bitfield mode (see your C++ example)
             mode_val = make_hand_mode(i)

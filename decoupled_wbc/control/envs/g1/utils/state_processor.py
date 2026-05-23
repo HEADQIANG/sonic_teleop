@@ -108,17 +108,16 @@ class BodyStateProcessor:
 
 
 class HandStateProcessor:
-    def __init__(self, is_left: bool = True):
+    def __init__(self, is_left: bool = True, hand_type: str = "dex3"):
         self.is_left = is_left
-        if self.is_left:
-            self.state_sub = ChannelSubscriber("rt/dex3/left/state", HandState_)
-        else:
-            self.state_sub = ChannelSubscriber("rt/dex3/right/state", HandState_)
+        self.hand_type = hand_type
+        side = "left" if is_left else "right"
+        self.state_sub = ChannelSubscriber(f"rt/{hand_type}/{side}/state", HandState_)
 
         self.state_sub.Init(None, 0)
         self.state_sub.Init(None, 0)
         self.state = None
-        self.num_dof = 7  # for single hand
+        self.num_dof = 7 if hand_type == "dex3" else 2
 
     def _prepare_low_state(self) -> np.ndarray:
         self.state = self.state_sub.Read()

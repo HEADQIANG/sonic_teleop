@@ -92,6 +92,7 @@ Documentation
    tutorials/manager
    tutorials/vr_wholebody_teleop
    tutorials/data_collection
+   tutorials/pico_camera_test_apk
    tutorials/vla_workflow
    tutorials/vla_inference
 

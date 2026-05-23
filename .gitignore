@@ -1,4 +1,4 @@
- # Byte-compiled / optimized / DLL files
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
@@ -152,6 +152,9 @@ cython_debug/
 # IDE
 .idea/
 .vscode/
+.agents/
+.claude/
+.codex/
 
 # log
 outputs/
@@ -195,11 +198,16 @@ external_dependencies/XRoboToolkit-PC-Service-Pybind/
 uv.lock
 
 # Virtual environments (created by install_scripts/)
+.venv*/
 .venv_sim/
 .venv_teleop/
 .venv_data_collection/
 .venv_camera/
 .venv_inference/
+venv/
+env/
+.env
+.env.*
 
 # XRoboToolkit-PC-Service-Pybind
 xrobotoolkit_sdk.cpython-*-*-*.so

@@ -17,18 +17,20 @@ class ZMQPoller:
     def __del__(self):
         self.close()
 
-    def get_data(self):
+    def get_data(self, verbose: bool = True):
         """Get latest data or None if no data available."""
         if self._socket.poll(timeout=0):
             data = self._socket.recv(zmq.NOBLOCK)
             if data is None:
-                print("ZMQPoller: no data received")
+                if verbose:
+                    print("ZMQPoller: no data received")
                 return None
 
             # Strip topic prefix
             return data[len(self._topic) :]
 
-        print("ZMQPoller: no data available")
+        if verbose:
+            print("ZMQPoller: no data available")
         return None
 
     def close(self):

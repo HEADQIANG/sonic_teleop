@@ -58,9 +58,13 @@ class UnitreeSdk2Bridge:
         self.num_body_motor = config["NUM_MOTORS"]
         self.num_hand_motor = config.get("NUM_HAND_MOTORS", 0)
         self.use_sensor = config["USE_SENSOR"]
+        self.hand_type = config.get("HAND_TYPE", "dex3")
 
         self.have_imu_ = False
         self.have_frame_sensor_ = False
+        self.low_cmd_lock = threading.Lock()
+        self.left_hand_cmd_lock = threading.Lock()
+        self.right_hand_cmd_lock = threading.Lock()
 
         # Unitree sdk2 message
         self.low_state = LowState_default()
@@ -79,26 +83,32 @@ class UnitreeSdk2Bridge:
         self.torso_imu_puber = ChannelPublisher("rt/secondary_imu", IMUState_)
         self.torso_imu_puber.Init()
 
+        channel_prefix = f"rt/{self.hand_type}"
         self.left_hand_state = HandState_default()
-        self.left_hand_state_puber = ChannelPublisher("rt/dex3/left/state", HandState_)
+        self.left_hand_state_puber = ChannelPublisher(f"{channel_prefix}/left/state", HandState_)
         self.left_hand_state_puber.Init()
         self.right_hand_state = HandState_default()
-        self.right_hand_state_puber = ChannelPublisher("rt/dex3/right/state", HandState_)
+        self.right_hand_state_puber = ChannelPublisher(f"{channel_prefix}/right/state", HandState_)
         self.right_hand_state_puber.Init()
+
+        self.left_hand_cmd = HandCmd_default()
+        self.right_hand_cmd = HandCmd_default()
+        self.hand_kp = config.get("HAND_MOTOR_KP", [5.0] * self.num_hand_motor)
+        self.hand_kd = config.get("HAND_MOTOR_KD", [0.2] * self.num_hand_motor)
+        self._init_default_hold_commands(config)
 
         self.low_cmd_suber = ChannelSubscriber("rt/lowcmd", LowCmd_)
         self.low_cmd_suber.Init(self.LowCmdHandler, 1)
 
-        self.left_hand_cmd = HandCmd_default()
-        self.left_hand_cmd_suber = ChannelSubscriber("rt/dex3/left/cmd", HandCmd_)
+        self.left_hand_cmd_suber = ChannelSubscriber(f"{channel_prefix}/left/cmd", HandCmd_)
         self.left_hand_cmd_suber.Init(self.LeftHandCmdHandler, 1)
-        self.right_hand_cmd = HandCmd_default()
-        self.right_hand_cmd_suber = ChannelSubscriber("rt/dex3/right/cmd", HandCmd_)
+        self.right_hand_cmd_suber = ChannelSubscriber(f"{channel_prefix}/right/cmd", HandCmd_)
         self.right_hand_cmd_suber.Init(self.RightHandCmdHandler, 1)
-
-        self.low_cmd_lock = threading.Lock()
-        self.left_hand_cmd_lock = threading.Lock()
-        self.right_hand_cmd_lock = threading.Lock()
+        if self.hand_type == "dex1":
+            self.left_hand_cmd_suber_dex3_compat = ChannelSubscriber("rt/dex3/left/cmd", HandCmd_)
+            self.left_hand_cmd_suber_dex3_compat.Init(self.LeftHandCmdHandler, 1)
+            self.right_hand_cmd_suber_dex3_compat = ChannelSubscriber("rt/dex3/right/cmd", HandCmd_)
+            self.right_hand_cmd_suber_dex3_compat.Init(self.RightHandCmdHandler, 1)
 
         self.wireless_controller = unitree_go_msg_dds__WirelessController_()
         self.wireless_controller_puber = ChannelPublisher(
@@ -129,6 +139,41 @@ class UnitreeSdk2Bridge:
 
         self.reset()
 
+    def _init_default_hold_commands(self, config):
+        """Hold a stable reference pose until a real lowcmd/handcmd arrives."""
+        default_motor_angles = config.get("DEFAULT_MOTOR_ANGLES", [])
+        motor_kp = config.get("MOTOR_KP", [])
+        motor_kd = config.get("MOTOR_KD", [])
+        for i in range(self.num_body_motor):
+            cmd = self.low_cmd.motor_cmd[i]
+            cmd.q = default_motor_angles[i] if i < len(default_motor_angles) else 0.0
+            cmd.dq = 0.0
+            cmd.tau = 0.0
+            cmd.kp = motor_kp[i] if i < len(motor_kp) else 0.0
+            cmd.kd = motor_kd[i] if i < len(motor_kd) else 0.0
+
+        default_hand_angles = config.get("DEFAULT_HAND_MOTOR_ANGLES", [0.0] * self.num_hand_motor)
+        for i in range(self.num_hand_motor):
+            for hand_cmd in (self.left_hand_cmd, self.right_hand_cmd):
+                cmd = hand_cmd.motor_cmd[i]
+                cmd.q = default_hand_angles[i] if i < len(default_hand_angles) else 0.0
+                cmd.dq = 0.0
+                cmd.tau = 0.0
+                cmd.kp = self.hand_kp[i] if i < len(self.hand_kp) else 0.0
+                cmd.kd = self.hand_kd[i] if i < len(self.hand_kd) else 0.0
+
+    def _prepare_hand_cmd(self, msg):
+        if self.hand_type != "dex1":
+            return msg
+        for i in range(self.num_hand_motor):
+            cmd = msg.motor_cmd[i]
+            cmd.q = float(np.clip(cmd.q, -0.02, 0.0245))
+            cmd.dq = 0.0
+            cmd.tau = 0.0
+            cmd.kp = self.hand_kp[i] if i < len(self.hand_kp) else 80.0
+            cmd.kd = self.hand_kd[i] if i < len(self.hand_kd) else 3.0
+        return msg
+
     def reset(self):
         with self.low_cmd_lock:
             self.low_cmd_received = False
@@ -148,13 +193,13 @@ class UnitreeSdk2Bridge:
 
     def LeftHandCmdHandler(self, msg):
         with self.left_hand_cmd_lock:
-            self.left_hand_cmd = msg
+            self.left_hand_cmd = self._prepare_hand_cmd(msg)
             self.left_hand_cmd_received = True
             self.new_left_hand_cmd = True
 
     def RightHandCmdHandler(self, msg):
         with self.right_hand_cmd_lock:
-            self.right_hand_cmd = msg
+            self.right_hand_cmd = self._prepare_hand_cmd(msg)
             self.right_hand_cmd_received = True
             self.new_right_hand_cmd = True
 
@@ -368,14 +413,27 @@ class ElasticBand:
     ref: https://github.com/unitreerobotics/unitree_mujoco
     """
 
-    def __init__(self):
-        self.kp_pos = 10000
-        self.kd_pos = 1000
-        self.kp_ang = 1000
-        self.kd_ang = 10
-        self.point = np.array([0, 0, 1])
-        self.length = 0
-        self.enable = True
+    def __init__(
+        self,
+        kp_pos: float = 10000,
+        kd_pos: float = 1000,
+        kp_ang: float = 1000,
+        kd_ang: float = 10,
+        point=None,
+        length: float = 0,
+        enable: bool = True,
+        max_force: float | None = None,
+        max_torque: float | None = None,
+    ):
+        self.kp_pos = kp_pos
+        self.kd_pos = kd_pos
+        self.kp_ang = kp_ang
+        self.kd_ang = kd_ang
+        self.point = np.array(point if point is not None else [0, 0, 1], dtype=float)
+        self.length = length
+        self.enable = enable
+        self.max_force = max_force
+        self.max_torque = max_torque
 
     def Advance(self, pose):
         pos = pose[0:3]
@@ -385,12 +443,23 @@ class ElasticBand:
 
         δx = self.point - pos
         f = self.kp_pos * (δx + np.array([0, 0, self.length])) + self.kd_pos * (0 - lin_vel)
+        if self.max_force is not None:
+            force_norm = np.linalg.norm(f)
+            if force_norm > self.max_force:
+                f = f * (self.max_force / force_norm)
 
         # Convert quaternion from MuJoCo [w,x,y,z] to scipy [x,y,z,w]
         quat = np.array([quat[1], quat[2], quat[3], quat[0]])
-        rot = scipy.spatial.transform.Rotation.from_quat(quat)
-        rotvec = rot.as_rotvec()
-        torque = -self.kp_ang * rotvec - self.kd_ang * ang_vel
+        if np.linalg.norm(quat) < 1e-8:
+            torque = np.zeros(3)
+        else:
+            rot = scipy.spatial.transform.Rotation.from_quat(quat)
+            rotvec = rot.as_rotvec()
+            torque = -self.kp_ang * rotvec - self.kd_ang * ang_vel
+            if self.max_torque is not None:
+                torque_norm = np.linalg.norm(torque)
+                if torque_norm > self.max_torque:
+                    torque = torque * (self.max_torque / torque_norm)
 
         return np.concatenate([f, torque])
 
@@ -399,10 +468,13 @@ class ElasticBand:
 
         if key == glfw.KEY_7:
             self.length -= 0.1
+            print(f"ElasticBand length: {self.length:.2f}")
         if key == glfw.KEY_8:
             self.length += 0.1
+            print(f"ElasticBand length: {self.length:.2f}")
         if key == glfw.KEY_9:
             self.enable = not self.enable
+            print(f"ElasticBand enable: {self.enable}")
 
     def handle_keyboard_button(self, key):
         if key == "9":

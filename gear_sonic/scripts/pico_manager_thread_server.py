@@ -85,6 +85,14 @@ except ImportError:
     G1GripperInverseKinematicsSolver = None
 
 try:
+    from gear_sonic.utils.teleop.solver.hand.g1_dex1_gripper_ik_solver import (
+        G1Dex1GripperInverseKinematicsSolver,
+    )
+except ImportError:
+    print("Warning: G1Dex1GripperInverseKinematicsSolver not available.")
+    G1Dex1GripperInverseKinematicsSolver = None
+
+try:
     from gear_sonic.utils.teleop.vis.vr3pt_pose_visualizer import VR3PtPoseVisualizer
 except ImportError:
     print("Warning: VR3PtPoseVisualizer not available (pyvista may not be installed).")
@@ -120,6 +128,29 @@ class LocomotionMode(IntEnum):
     FORWARD_JUMP = 17
     STEALTH_WALK = 18
     INJURED_WALK = 19
+
+
+STATIC_PLANNER_MODES = {
+    LocomotionMode.IDLE,
+    LocomotionMode.IDLE_SQUAT,
+    LocomotionMode.IDLE_KNEEL_TWO_LEGS,
+    LocomotionMode.IDLE_KNEEL,
+    LocomotionMode.IDLE_LYING_FACE_DOWN,
+    LocomotionMode.IDLE_BOXING,
+}
+
+
+def planner_height_for_mode(mode: LocomotionMode) -> float:
+    """Return a valid target height for planner modes that need height control."""
+    if mode == LocomotionMode.IDLE_KNEEL_TWO_LEGS:
+        return 0.3
+    if mode in (
+        LocomotionMode.IDLE_SQUAT,
+        LocomotionMode.IDLE_KNEEL,
+        LocomotionMode.IDLE_LYING_FACE_DOWN,
+    ):
+        return 0.4
+    return -1.0
 
 
 class StreamMode(Enum):
@@ -595,15 +626,30 @@ def compute_from_body_poses(parent_indices: list, device, body_poses_np: np.ndar
 #     return compute_from_body_poses(parent_indices, device, body_poses_np)
 
 
-def init_hand_ik_solvers():
-    """Initialize hand IK solvers if available."""
-    if G1GripperInverseKinematicsSolver is not None:
-        left_solver = G1GripperInverseKinematicsSolver(side="left")
-        right_solver = G1GripperInverseKinematicsSolver(side="right")
-        print("Hand IK solvers initialized")
-        return left_solver, right_solver
-    print("Warning: Hand IK solvers not available")
-    return None, None
+def init_hand_ik_solvers(hand_type: str = "dex3"):
+    """Initialize hand IK solvers if available.
+
+    Args:
+        hand_type: "dex3" for three-finger hand (7 DOF), "dex1" for gripper (2 DOF)
+    """
+    if hand_type == "dex3":
+        if G1GripperInverseKinematicsSolver is not None:
+            left_solver = G1GripperInverseKinematicsSolver(side="left")
+            right_solver = G1GripperInverseKinematicsSolver(side="right")
+            print(f"Hand IK solvers initialized (hand_type={hand_type})")
+            return left_solver, right_solver
+        print("Warning: G1GripperInverseKinematicsSolver not available")
+        return None, None
+    elif hand_type == "dex1":
+        if G1Dex1GripperInverseKinematicsSolver is not None:
+            left_solver = G1Dex1GripperInverseKinematicsSolver(side="left")
+            right_solver = G1Dex1GripperInverseKinematicsSolver(side="right")
+            print(f"Hand IK solvers initialized (hand_type={hand_type})")
+            return left_solver, right_solver
+        print("Warning: G1Dex1GripperInverseKinematicsSolver not available")
+        return None, None
+    else:
+        raise ValueError(f"Unknown hand_type: {hand_type}. Expected 'dex3' or 'dex1'.")
 
 
 def get_controller_inputs():
@@ -705,6 +751,70 @@ def compute_hand_joints_from_inputs(
         left_hand_joints = np.zeros((1, 7), dtype=np.float32)
         right_hand_joints = np.zeros((1, 7), dtype=np.float32)
     return left_hand_joints, right_hand_joints
+
+
+def _hand_joints_for_zmq(hand_joints: np.ndarray, hand_type: str) -> np.ndarray:
+    hand_joints = np.asarray(hand_joints, dtype=np.float32).reshape(-1)
+    if hand_type == "dex1":
+        padded = np.zeros(7, dtype=np.float32)
+        if hand_joints.size == 1:
+            padded[:2] = hand_joints[0]
+        else:
+            padded[: min(2, hand_joints.size)] = hand_joints[:2]
+        return padded
+    return hand_joints
+
+
+def _format_debug_values(values, max_len: int = 4) -> str:
+    if values is None:
+        return "None"
+    arr = np.asarray(values, dtype=np.float32).reshape(-1)
+    if arr.size == 0:
+        return "[]"
+    shown = ", ".join(f"{x:.4f}" for x in arr[:max_len])
+    if arr.size > max_len:
+        shown += ", ..."
+    return f"[{shown}]"
+
+
+def _maybe_log_dex1_hand_debug(
+    *,
+    log_prefix: str,
+    hand_type: str,
+    left_trigger: float,
+    right_trigger: float,
+    left_raw_joints: np.ndarray,
+    right_raw_joints: np.ndarray,
+    left_zmq_joints: np.ndarray,
+    right_zmq_joints: np.ndarray,
+    last_log_time: float,
+    measured_left: np.ndarray | None = None,
+    measured_right: np.ndarray | None = None,
+    interval_s: float = 1.0,
+) -> float:
+    if hand_type != "dex1":
+        return last_log_time
+
+    now = time.time()
+    if now - last_log_time < interval_s:
+        return last_log_time
+
+    msg = (
+        f"[{log_prefix} Dex1HandDebug] "
+        f"LT={float(left_trigger):.3f} RT={float(right_trigger):.3f} "
+        f"raw_L={_format_debug_values(left_raw_joints, 2)} "
+        f"raw_R={_format_debug_values(right_raw_joints, 2)} "
+        f"zmq_L={_format_debug_values(np.asarray(left_zmq_joints).reshape(-1)[:2], 2)} "
+        f"zmq_R={_format_debug_values(np.asarray(right_zmq_joints).reshape(-1)[:2], 2)} "
+        "expected close=-0.0200 open=0.0245"
+    )
+    if measured_left is not None or measured_right is not None:
+        msg += (
+            f" measured_L={_format_debug_values(measured_left, 2)}"
+            f" measured_R={_format_debug_values(measured_right, 2)}"
+        )
+    print(msg)
+    return now
 
 
 def _quat_lerp_normalized(q0: np.ndarray, q1: np.ndarray, alpha: float) -> np.ndarray:
@@ -820,6 +930,7 @@ def _pose_stream_common(
     with_g1_robot: bool = True,
     enable_waist_tracking: bool = False,
     enable_smpl_vis: bool = False,
+    hand_type: str = "dex3",
 ):
     """Shared pose streaming loop used by run_pico."""
     if xrt is None:
@@ -838,6 +949,7 @@ def _pose_stream_common(
         enable_waist_tracking=enable_waist_tracking,
         enable_smpl_vis=enable_smpl_vis,
         log_prefix=log_prefix,
+        hand_type=hand_type,
     )
 
     streamer = PoseStreamer(
@@ -891,6 +1003,7 @@ class ThreePointPose:
         enable_waist_tracking: bool = False,
         enable_smpl_vis: bool = False,
         log_prefix: str = "ThreePointPose",
+        hand_type: str = "dex3",
         robot_model=None,
     ):
         """
@@ -909,6 +1022,7 @@ class ThreePointPose:
         self.with_g1_robot = with_g1_robot
         self.enable_waist_tracking = enable_waist_tracking
         self.enable_smpl_vis = enable_smpl_vis
+        self.hand_type = hand_type
 
         # Robot model for FK-based calibration (headless, no display required)
         self._robot_model = robot_model
@@ -917,7 +1031,7 @@ class ThreePointPose:
                 instantiate_g1_robot_model,
             )
 
-            self._robot_model = instantiate_g1_robot_model()
+            self._robot_model = instantiate_g1_robot_model(hand_type=self.hand_type)
             print(f"[{log_prefix}] Robot model loaded for FK calibration")
 
         # Optional visualization (requires display + PyVista)
@@ -1175,6 +1289,7 @@ class PoseStreamer:
         use_cuda: bool,
         record_dir: str,
         record_format: str,
+        hand_type: str = "dex3",
         log_prefix: str = "PoseLoop",
     ):
         self.socket = socket
@@ -1183,6 +1298,7 @@ class PoseStreamer:
         self.target_fps = target_fps
         self.record_dir = record_dir
         self.log_prefix = log_prefix
+        self.hand_type = hand_type
 
         # Injected dependencies
         self.reader = reader
@@ -1196,7 +1312,8 @@ class PoseStreamer:
             os.makedirs(record_dir, exist_ok=True)
         self.record_idx = 0
 
-        self.left_hand_ik_solver, self.right_hand_ik_solver = init_hand_ik_solvers()
+        self.left_hand_ik_solver, self.right_hand_ik_solver = init_hand_ik_solvers(hand_type)
+        self.last_hand_debug_log = 0.0
         self.parent_indices = [
             -1,
             0,
@@ -1435,6 +1552,19 @@ class PoseStreamer:
 
         # Only send if buffer is full and we're not waiting for fresh data
         if buffer_is_full and not self.buffer_cleared:
+            left_hand_cmd = _hand_joints_for_zmq(left_hand_joints, self.hand_type)
+            right_hand_cmd = _hand_joints_for_zmq(right_hand_joints, self.hand_type)
+            self.last_hand_debug_log = _maybe_log_dex1_hand_debug(
+                log_prefix=self.log_prefix,
+                hand_type=self.hand_type,
+                left_trigger=left_trigger,
+                right_trigger=right_trigger,
+                left_raw_joints=left_hand_joints,
+                right_raw_joints=right_hand_joints,
+                left_zmq_joints=left_hand_cmd,
+                right_zmq_joints=right_hand_cmd,
+                last_log_time=self.last_hand_debug_log,
+            )
             numpy_data = {
                 "smpl_pose": np.stack((self.frame_buffer["smpl_pose"]), axis=0),
                 "smpl_joints": np.stack((self.frame_buffer["smpl_joints"]), axis=0),
@@ -1456,8 +1586,8 @@ class PoseStreamer:
                 "timestamp_monotonic": np.array(
                     [sample.get("timestamp_monotonic", 0.0)], dtype=np.float64
                 ),
-                "left_hand_joints": left_hand_joints.reshape(-1).astype(np.float32),
-                "right_hand_joints": right_hand_joints.reshape(-1).astype(np.float32),
+                "left_hand_joints": left_hand_cmd,
+                "right_hand_joints": right_hand_cmd,
                 "toggle_data_collection": np.array([toggle_data_collection], dtype=bool),
                 "toggle_data_abort": np.array([toggle_data_abort], dtype=bool),
                 "heading_increment": np.array(
@@ -1504,6 +1634,7 @@ def run_pico(
     with_g1_robot: bool = True,
     enable_waist_tracking: bool = False,
     enable_smpl_vis: bool = False,
+    hand_type: str = "dex3",
 ):
     """Run Pico body tracking with real-time visualization and ZMQ streaming."""
     if xrt is None:
@@ -1542,6 +1673,7 @@ def run_pico(
             with_g1_robot=with_g1_robot,
             enable_waist_tracking=enable_waist_tracking,
             enable_smpl_vis=enable_smpl_vis,
+            hand_type=hand_type,
         )
     finally:
         socket.close()
@@ -1579,6 +1711,18 @@ class FeedbackReader:
             self.full_body_q_measured,
         ) = self._process_upper_body_position_targets()
         print("[PlannerLoop] Saved upper body position target:", self.upper_body_position_target)
+
+    def poll_hand_feedback_quiet(self):
+        """Poll hand measured q without printing when no feedback is available."""
+        data = self.poller.get_data(verbose=False)
+        if data is None:
+            return
+
+        unpacked = msgpack.unpackb(data, raw=False)
+        if "left_hand_q_measured" in unpacked:
+            self.left_hand_position_target = unpacked["left_hand_q_measured"]
+        if "right_hand_q_measured" in unpacked:
+            self.right_hand_position_target = unpacked["right_hand_q_measured"]
 
     def _process_upper_body_position_targets(
         self,
@@ -1625,10 +1769,12 @@ class PlannerStreamer:
         poll_hz: int = 20,
         zmq_feedback_host: str = "localhost",
         zmq_feedback_port: int = 5557,
+        hand_type: str = "dex3",
     ):
         self.socket = socket
         self.reader = reader
         self.three_point = three_point
+        self.hand_type = hand_type
         self.feedback_reader = FeedbackReader(
             zmq_feedback_host=zmq_feedback_host, zmq_feedback_port=zmq_feedback_port
         )
@@ -1636,7 +1782,7 @@ class PlannerStreamer:
         self.dt = 1.0 / max(1, poll_hz)
         # Current locomotion mode, default IDLE
         self.mode = LocomotionMode.IDLE
-        self.prev_ab = False
+        self.prev_ay = False
         self.prev_xy = False
         # Persistent facing buffer (unit vector on XY plane)
         self.yaw_accumulator = YawAccumulator()
@@ -1644,7 +1790,8 @@ class PlannerStreamer:
         self.last_xrt_timestamp = None
 
         # Hand IK solvers for trigger-controlled hand open/close in VR 3PT mode
-        self.left_hand_ik_solver, self.right_hand_ik_solver = init_hand_ik_solvers()
+        self.left_hand_ik_solver, self.right_hand_ik_solver = init_hand_ik_solvers(hand_type)
+        self.last_hand_debug_log = 0.0
 
     def reset_yaw(self):
         """Called when entering planner mode. Resets state for fresh start."""
@@ -1683,17 +1830,17 @@ class PlannerStreamer:
                 return
             self.last_xrt_timestamp = xrt_timestamp
 
-            # A+B => next mode; X+Y => previous mode (rising edges)
+            # A+Y => next mode; X+Y => previous mode (rising edges)
             a_pressed, b_pressed, x_pressed, y_pressed = get_abxy_buttons()
-            ab_now = bool(a_pressed) and bool(b_pressed)
+            ay_now = bool(a_pressed) and bool(y_pressed)
             xy_now = bool(x_pressed) and bool(y_pressed)
-            if ab_now and not self.prev_ab:
+            if ay_now and not self.prev_ay:
                 self.mode = LocomotionMode(min(LocomotionMode.INJURED_WALK, self.mode + 1))
                 print(f"[PlannerLoop] Mode -> {self.mode.value}: {self.mode.name}")
             if xy_now and not self.prev_xy:
                 self.mode = LocomotionMode(max(LocomotionMode.IDLE, self.mode - 1))
                 print(f"[PlannerLoop] Mode -> {self.mode.value}: {self.mode.name}")
-            self.prev_ab = ab_now
+            self.prev_ay = ay_now
             self.prev_xy = xy_now
 
             # Read axes/joysticks to control movement, facing, speed and mode
@@ -1704,10 +1851,14 @@ class PlannerStreamer:
 
             raw_mag = np.hypot(lx, ly)
             raw_mag = np.clip(raw_mag, 0.0, 1.0)
+            height = planner_height_for_mode(self.mode)
             if np.abs(raw_mag) < JOYSTICK_DEADZONE:
                 mag = 0.0
                 speed = -1.0
-                mode_to_send = LocomotionMode.IDLE
+                if self.mode in STATIC_PLANNER_MODES:
+                    mode_to_send = self.mode
+                else:
+                    mode_to_send = LocomotionMode.IDLE
             else:
                 mag = (raw_mag - JOYSTICK_DEADZONE) / (1.0 - JOYSTICK_DEADZONE)
                 if mag > 1.0:
@@ -1740,6 +1891,39 @@ class PlannerStreamer:
                 left_hand_position = self.feedback_reader.left_hand_position_target
                 right_hand_position = self.feedback_reader.right_hand_position_target
 
+            (
+                left_menu_button,
+                left_trigger,
+                right_trigger,
+                left_grip,
+                right_grip,
+            ) = get_controller_inputs()
+            lh_joints, rh_joints = compute_hand_joints_from_inputs(
+                self.left_hand_ik_solver,
+                self.right_hand_ik_solver,
+                left_trigger,
+                left_grip,
+                right_trigger,
+                right_grip,
+            )
+            left_hand_position = _hand_joints_for_zmq(lh_joints, self.hand_type).tolist()
+            right_hand_position = _hand_joints_for_zmq(rh_joints, self.hand_type).tolist()
+            if self.hand_type == "dex1":
+                self.feedback_reader.poll_hand_feedback_quiet()
+            self.last_hand_debug_log = _maybe_log_dex1_hand_debug(
+                log_prefix="PlannerLoop",
+                hand_type=self.hand_type,
+                left_trigger=left_trigger,
+                right_trigger=right_trigger,
+                left_raw_joints=lh_joints,
+                right_raw_joints=rh_joints,
+                left_zmq_joints=left_hand_position,
+                right_zmq_joints=right_hand_position,
+                last_log_time=self.last_hand_debug_log,
+                measured_left=self.feedback_reader.left_hand_position_target,
+                measured_right=self.feedback_reader.right_hand_position_target,
+            )
+
             vr_3pt_position = None
             vr_3pt_orientation = None
             vr_3pt_compliance = None
@@ -1751,32 +1935,12 @@ class PlannerStreamer:
                     vr_3pt_position = (vr_3pt_pose[:, :3].flatten()).tolist()
                     vr_3pt_orientation = vr_3pt_pose[:, 3:].flatten().tolist()
 
-                # Compute hand joints from trigger/grip inputs so operator can
-                # control hand open/close while in VR 3PT mode
-                (
-                    left_menu_button,
-                    left_trigger,
-                    right_trigger,
-                    left_grip,
-                    right_grip,
-                ) = get_controller_inputs()
-                lh_joints, rh_joints = compute_hand_joints_from_inputs(
-                    self.left_hand_ik_solver,
-                    self.right_hand_ik_solver,
-                    left_trigger,
-                    left_grip,
-                    right_trigger,
-                    right_grip,
-                )
-                left_hand_position = lh_joints.reshape(-1).astype(np.float32).tolist()
-                right_hand_position = rh_joints.reshape(-1).astype(np.float32).tolist()
-
             msg = build_planner_message(
                 mode_to_send.value,
                 movement,
                 facing,
                 speed=speed,
-                height=-1.0,
+                height=height,
                 upper_body_position=upper_body_position,
                 left_hand_position=left_hand_position,
                 right_hand_position=right_hand_position,
@@ -1814,6 +1978,7 @@ def run_pico_manager(
     with_g1_robot: bool = True,
     enable_waist_tracking: bool = False,
     enable_smpl_vis: bool = False,
+    hand_type: str = "dex3",
 ):
     """
     Manager: creates shared PUB socket and runs pose/planner streamers based on current mode.
@@ -1856,6 +2021,7 @@ def run_pico_manager(
         enable_waist_tracking=enable_waist_tracking,
         enable_smpl_vis=enable_smpl_vis,
         log_prefix="PoseLoop",
+        hand_type=hand_type,
     )
 
     pose_streamer = PoseStreamer(
@@ -1867,6 +2033,7 @@ def run_pico_manager(
         use_cuda=use_cuda,
         record_dir=record_dir,
         record_format=record_format,
+        hand_type=hand_type,
         log_prefix="PoseLoop",
     )
     planner_streamer = PlannerStreamer(
@@ -1876,6 +2043,7 @@ def run_pico_manager(
         poll_hz=20,
         zmq_feedback_host=zmq_feedback_host,
         zmq_feedback_port=zmq_feedback_port,
+        hand_type=hand_type,
     )
 
     # State machine diagram:
@@ -1902,6 +2070,7 @@ def run_pico_manager(
     prev_toggle_da = False
     try:
         prev_ax_pressed = False
+        prev_ay_pressed = False
         prev_by_pressed = False
         prev_start_combo = False
         prev_left_axis_click = False
@@ -2156,6 +2325,14 @@ if __name__ == "__main__":
         action="store_true",
         help="Enable SMPL body joint visualization (24 joint spheres) in the VR3pt viewer",
     )
+    parser.add_argument(
+        "--hand_type",
+        "--hand-type",
+        type=str,
+        default="dex3",
+        choices=["dex3", "dex1"],
+        help="Hand type: 'dex3' for three-finger hand (7 DOF), 'dex1' for gripper (2 DOF) (default: dex3)",
+    )
     args = parser.parse_args()
 
     # Standalone VR3Pt test modes (exit after finishing)
@@ -2196,6 +2373,7 @@ if __name__ == "__main__":
             with_g1_robot=with_g1_robot,
             enable_waist_tracking=args.waist_tracking,
             enable_smpl_vis=args.vis_smpl,
+            hand_type=args.hand_type,
         )
     else:
         # Run legacy single-thread pose streaming
@@ -2211,4 +2389,5 @@ if __name__ == "__main__":
             with_g1_robot=with_g1_robot,
             enable_waist_tracking=args.waist_tracking,
             enable_smpl_vis=args.vis_smpl,
+            hand_type=args.hand_type,
         )

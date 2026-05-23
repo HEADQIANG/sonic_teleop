@@ -75,6 +75,7 @@ def override_wbc_config(
         "model_path": config.wbc_model_path,
         "enable_waist": config.enable_waist,
         "with_hands": config.with_hands,
+        "HAND_TYPE": config.hand_type,
         "verbose": config.verbose,
         "verbose_timing": config.verbose_timing,
         "upper_body_max_joint_speed": config.upper_body_joint_speed,
@@ -145,6 +146,9 @@ class BaseConfig(ArgsConfigTemplate):
 
     with_hands: bool = True
     """Enable hand functionality."""
+
+    hand_type: Literal["dex3", "dex1"] = "dex3"
+    """Hand type: 'dex3' for three-finger hand (7 DOF), 'dex1' for gripper (2 DOF)."""
 
     high_elbow_pose: bool = False
     """Enable high elbow pose configuration."""
@@ -314,7 +318,10 @@ class BaseConfig(ArgsConfigTemplate):
         configs_dir = gear_sonic_path / "utils" / "mujoco_sim" / "wbc_configs"
 
         if self.wbc_version == "sonic_model12":
-            config_path = str(configs_dir / "g1_29dof_sonic_model12.yaml")
+            if self.hand_type == "dex1":
+                config_path = str(configs_dir / "g1_29dof_sonic_dex1.yaml")
+            else:
+                config_path = str(configs_dir / "g1_29dof_sonic_model12.yaml")
         else:
             raise ValueError(
                 f"Invalid wbc_version: {self.wbc_version}, please use one of: "

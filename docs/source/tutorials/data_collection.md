@@ -408,6 +408,22 @@ Recordings are saved to `camera_recordings/rec_<timestamp>/` with one MP4 per ca
 
 Run `python gear_sonic/scripts/run_camera_viewer.py --help` for all options.
 
+### PICO Camera Bridge
+
+For a PICO-native test APK that displays camera frames without using PICO
+Browser, run the HTTP bridge instead of opening the OpenCV viewer:
+
+```bash
+source .venv_data_collection/bin/activate
+python gear_sonic/scripts/run_pico_camera_bridge.py \
+    --camera-host localhost --camera-port 5555
+```
+
+This exposes `http://<pc-ip>:8088/latest.jpg` and
+`http://<pc-ip>:8088/status.json` for a passive Unity texture panel. See
+[PICO Camera Test APK](pico_camera_test_apk.md) for the side-by-side APK
+workflow and validation checklist.
+
 ---
 
 ## CLI Options

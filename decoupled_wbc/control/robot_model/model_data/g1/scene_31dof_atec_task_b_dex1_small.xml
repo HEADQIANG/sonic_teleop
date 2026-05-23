@@ -1,0 +1,102 @@
+<mujoco model="g1_dex1_atec_task_b_small">
+  <include file="g1_31dof_with_dex1.xml"/>
+
+  <compiler angle="radian"/>
+
+  <statistic center="0.9 0 0.5" extent="2.5"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="120" elevation="-25"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.45 0.55 0.65" rgb2="0.05 0.07 0.08" width="512" height="3072"/>
+    <texture type="2d" name="ground_checker" builtin="checker" rgb1="0.32 0.34 0.34" rgb2="0.22 0.24 0.24" width="300" height="300"/>
+    <material name="ground_mat" texture="ground_checker" texuniform="true" texrepeat="5 5" reflectance="0.15"/>
+    <material name="target_mat" rgba="1.0 0.45 0.05 0.35"/>
+    <material name="sugar_mat" rgba="0.95 0.85 0.55 1"/>
+    <material name="mustard_mat" rgba="0.95 0.75 0.10 1"/>
+
+    <!-- ATEC official object meshes (visual only) -->
+    <!-- Mustard bottle: mesh size 9.60x19.13x5.82cm, target ~9.6x19.1x5.8cm -->
+    <mesh name="mustard_bottle_visual" file="atec_task_b_meshes/006_mustard_bottle.obj" scale="0.01 0.01 0.01"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="3 3 0.05" material="ground_mat" friction="1.0 0.005 0.0001"/>
+
+    <!-- Small test scenario: robot at origin, bottles and bin placed closer together -->
+    <!-- Target circle beside the bottles, off the robot centerline -->
+    <geom name="target_circle_visual" type="cylinder" pos="1.15 1.25 0.006" size="0.5 0.005" material="target_mat" contype="0" conaffinity="0"/>
+
+    <!-- Circular trash bin (scaled down from reference): -->
+    <!-- Center: (1.15, 1.25), Radius: 0.5m, Height: 0.28m, Wall thickness: 0.01m, Bottom thickness: 0.025m -->
+    <!-- Bottom -->
+    <geom name="bin_bottom" type="cylinder" pos="1.15 1.25 0.0125" size="0.5000 0.0125" rgba="1.0 0.5 0.0 1"/>
+    <!-- Walls: 32 segments forming a circle -->
+    <geom name="bin_wall_00" type="box" pos="1.6500 1.2500 0.1525" euler="0 0 1.570796" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_01" type="box" pos="1.6404 1.3476 0.1525" euler="0 0 1.767146" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_02" type="box" pos="1.6120 1.4414 0.1525" euler="0 0 1.963495" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_03" type="box" pos="1.5658 1.5278 0.1525" euler="0 0 2.159845" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_04" type="box" pos="1.5036 1.6036 0.1525" euler="0 0 2.356194" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_05" type="box" pos="1.4278 1.6658 0.1525" euler="0 0 2.552544" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_06" type="box" pos="1.3414 1.7120 0.1525" euler="0 0 2.748894" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_07" type="box" pos="1.2476 1.7404 0.1525" euler="0 0 2.945243" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_08" type="box" pos="1.1500 1.7500 0.1525" euler="0 0 3.141593" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_09" type="box" pos="1.0525 1.7404 0.1525" euler="0 0 3.337942" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_10" type="box" pos="0.9587 1.7120 0.1525" euler="0 0 3.534292" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_11" type="box" pos="0.8722 1.6658 0.1525" euler="0 0 3.730641" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_12" type="box" pos="0.7965 1.6036 0.1525" euler="0 0 3.926991" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_13" type="box" pos="0.7343 1.5278 0.1525" euler="0 0 4.123341" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_14" type="box" pos="0.6881 1.4414 0.1525" euler="0 0 4.319690" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_15" type="box" pos="0.6596 1.3476 0.1525" euler="0 0 4.516040" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_16" type="box" pos="0.6500 1.2500 0.1525" euler="0 0 4.712389" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_17" type="box" pos="0.6596 1.1524 0.1525" euler="0 0 4.908739" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_18" type="box" pos="0.6881 1.0586 0.1525" euler="0 0 5.105088" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_19" type="box" pos="0.7343 0.9722 0.1525" euler="0 0 5.301438" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_20" type="box" pos="0.7965 0.8964 0.1525" euler="0 0 5.497787" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_21" type="box" pos="0.8722 0.8342 0.1525" euler="0 0 5.694137" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_22" type="box" pos="0.9587 0.7880 0.1525" euler="0 0 5.890487" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_23" type="box" pos="1.0525 0.7596 0.1525" euler="0 0 6.086836" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_24" type="box" pos="1.1500 0.7500 0.1525" euler="0 0 0.000000" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_25" type="box" pos="1.2476 0.7596 0.1525" euler="0 0 0.196350" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_26" type="box" pos="1.3414 0.7880 0.1525" euler="0 0 0.392699" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_27" type="box" pos="1.4278 0.8342 0.1525" euler="0 0 0.589049" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_28" type="box" pos="1.5036 0.8964 0.1525" euler="0 0 0.785398" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_29" type="box" pos="1.5658 0.9722 0.1525" euler="0 0 0.981748" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_30" type="box" pos="1.6120 1.0586 0.1525" euler="0 0 1.178097" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+    <geom name="bin_wall_31" type="box" pos="1.6404 1.1524 0.1525" euler="0 0 1.374447" size="0.0491 0.0050 0.1400" rgba="1.0 0.5 0.0 1"/>
+
+    <!-- 3 test objects on the ground in front of the robot -->
+    <!-- Mustard bottle on the ground, left side (upright) -->
+    <body name="object_01_mustard_bottle" pos="0.72 -0.14 0.098">
+      <freejoint/>
+      <geom type="mesh" mesh="mustard_bottle_visual" material="mustard_mat" quat="0.707 -0.707 0 0" contype="0" conaffinity="0" density="0"/>
+      <geom type="cylinder" size="0.030 0.096" mass="0.5" friction="4.0 0.10 0.01" condim="4" solref="0.01 1" solimp="0.95 0.99 0.001" rgba="0 0 0 0" group="3"/>
+    </body>
+
+    <!-- Mustard bottle on the ground, near center (upright) -->
+    <body name="object_02_mustard_bottle" pos="0.72 0 0.098">
+      <freejoint/>
+      <geom type="mesh" mesh="mustard_bottle_visual" material="mustard_mat" quat="0.707 -0.707 0 0" contype="0" conaffinity="0" density="0"/>
+      <geom type="cylinder" size="0.030 0.096" mass="0.5" friction="4.0 0.10 0.01" condim="4" solref="0.01 1" solimp="0.95 0.99 0.001" rgba="0 0 0 0" group="3"/>
+    </body>
+
+    <!-- Mustard bottle on the ground, right side (upright) -->
+    <body name="object_03_mustard_bottle" pos="0.72 0.14 0.098">
+      <freejoint/>
+      <geom type="mesh" mesh="mustard_bottle_visual" material="mustard_mat" quat="0.707 -0.707 0 0" contype="0" conaffinity="0" density="0"/>
+      <geom type="cylinder" size="0.030 0.096" mass="0.5" friction="4.0 0.10 0.01" condim="4" solref="0.01 1" solimp="0.95 0.99 0.001" rgba="0 0 0 0" group="3"/>
+    </body>
+  </worldbody>
+
+  <keyframe>
+    <key name="standing" qpos="0 0 0.75 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.72 -0.14 0.098 1 0 0 0 0.72 0 0.098 1 0 0 0 0.72 0.14 0.098 1 0 0 0"/>
+  </keyframe>
+
+  <default>
+    <geom friction="1.0 0.005 0.0001"/>
+  </default>
+</mujoco>

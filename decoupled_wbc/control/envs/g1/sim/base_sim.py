@@ -97,7 +97,10 @@ class DefaultEnv:
         # Enable the elastic band
         if self.config["ENABLE_ELASTIC_BAND"]:
             self.elastic_band = ElasticBand()
-            if "g1" in self.config["ROBOT_TYPE"]:
+            attached_link_name = self.config.get("ELASTIC_BAND_ATTACHED_LINK")
+            if attached_link_name:
+                self.band_attached_link = self.mj_model.body(attached_link_name).id
+            elif "g1" in self.config["ROBOT_TYPE"]:
                 if self.config["enable_waist"]:
                     self.band_attached_link = self.mj_model.body("pelvis").id
                 else:
@@ -147,9 +150,9 @@ class DefaultEnv:
                 ]
             ):
                 self.body_joint_index.append(i)
-            elif "left_hand" in name:
+            elif "left_hand" in name or "left_dex1" in name:
                 self.left_hand_index.append(i)
-            elif "right_hand" in name:
+            elif "right_hand" in name or "right_dex1" in name:
                 self.right_hand_index.append(i)
 
         assert len(self.body_joint_index) == self.config["NUM_JOINTS"]
