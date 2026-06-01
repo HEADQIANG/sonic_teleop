@@ -298,6 +298,10 @@ class G1Deploy {
     std::array<double, G1_NUM_MOTOR> last_action;
     std::array<double, 7> last_left_hand_action;
     std::array<double, 7> last_right_hand_action;
+    bool print_leg_targets_ = false;
+    int print_leg_target_interval_ = 50;
+    int leg_target_print_counter_ = 0;
+    int loop_timing_interval_ = 250;
     
     // =========================================================================
     // Logging / recording streams
@@ -2156,7 +2160,10 @@ class G1Deploy {
       std::string zmq_out_topic = "g1_debug",
       bool enable_motion_recording = false,
       std::array<double, 3> initial_compliance = {0.05, 0.05, 0.0},
-      double initial_max_close_ratio = 1.0)
+      double initial_max_close_ratio = 1.0,
+      bool print_leg_targets = false,
+      int print_leg_target_interval = 50,
+      int loop_timing_interval = 250)
       : time_(0.0),
         publish_dt_(0.002),
         control_dt_(0.02),
@@ -2174,6 +2181,9 @@ class G1Deploy {
         enable_motion_recording_(enable_motion_recording),
         initial_vr_3point_compliance_(initial_compliance),
         initial_max_close_ratio_(initial_max_close_ratio),
+        print_leg_targets_(print_leg_targets),
+        print_leg_target_interval_(std::max(1, print_leg_target_interval)),
+        loop_timing_interval_(std::max(0, loop_timing_interval)),
         //env(ORT_LOGGING_LEVEL_WARNING, "G1Deploy"),
         model_path(model_file_path),
         planner_path(planner_file_path) {
@@ -3125,8 +3135,43 @@ class G1Deploy {
         motor_command_tmp.kd.at(i) = kds[i];
         motor_command_tmp.dq_target.at(i) = 0.0;
       }
+      MaybePrintLegTargets(motor_command_tmp);
       motor_command_buffer_.SetData(motor_command_tmp);
       return true;
+    }
+
+    void MaybePrintLegTargets(const MotorCommand& motor_command) {
+      if (!print_leg_targets_) {
+        return;
+      }
+      if ((leg_target_print_counter_++ % print_leg_target_interval_) != 0) {
+        return;
+      }
+
+      auto low_state_data = low_state_buffer_.GetDataWithTime();
+      const std::shared_ptr<const LowState_> ls = low_state_data.data;
+      static const std::array<int, 6> leg_pitch_indices = {0, 3, 4, 6, 9, 10};
+      static const std::array<const char*, 6> leg_pitch_names = {
+        "L_hip_pitch", "L_knee", "L_ankle_pitch",
+        "R_hip_pitch", "R_knee", "R_ankle_pitch"
+      };
+
+      std::cout << "[LegTargetDebug] tick=" << leg_target_print_counter_
+                << " q_target/measured/delta_from_default(rad)" << std::endl;
+      for (size_t i = 0; i < leg_pitch_indices.size(); ++i) {
+        const int idx = leg_pitch_indices[i];
+        const double target = static_cast<double>(motor_command.q_target[idx]);
+        const double delta = target - default_angles[idx];
+        std::cout << "  " << leg_pitch_names[i]
+                  << " target=" << target
+                  << " delta=" << delta;
+        if (ls) {
+          std::cout << " measured=" << ls->motor_state()[idx].q();
+        } else {
+          std::cout << " measured=n/a";
+        }
+        std::cout << std::endl;
+      }
     }
 
     /**
@@ -4036,7 +4081,7 @@ class G1Deploy {
             return;
           }
 
-          if (logging_counter_ % 50 == 0) {
+          if (loop_timing_interval_ > 0 && logging_counter_ % loop_timing_interval_ == 0) {
             auto control_loop_end_time = std::chrono::steady_clock::now();
             auto obs_duration = std::chrono::duration_cast<std::chrono::microseconds>(obs_end_time - obs_start_time);
             auto policy_duration = std::chrono::duration_cast<std::chrono::microseconds>(motor_command_end_time - obs_end_time);
@@ -4128,6 +4173,9 @@ int main(int argc, char const* argv[]) {
     std::cout << "  --logs-dir <path>: optional logs output base directory (default: logs/<timestamp>/)" << std::endl;
     std::cout << "  --enable-csv-logs: enable writing CSV logs (default: OFF)" << std::endl;
     std::cout << "  --enable-motion-recording: enable motion recording for ZMQ/planner (default: OFF)" << std::endl;
+    std::cout << "  --print-leg-targets: print low-rate hip/knee/ankle pitch targets for debugging" << std::endl;
+    std::cout << "  --print-leg-target-interval <N>: print every N control ticks when --print-leg-targets is enabled (default: 50)" << std::endl;
+    std::cout << "  --loop-timing-interval <N>: print loop timing every N control ticks, 0 disables it (default: 250)" << std::endl;
     std::cout << "  --set-compliance <value>: set initial VR 3-point compliance (0.01=rigid, 0.5=compliant; default: [0.5, 0.5, 0.0])" << std::endl;
     std::cout << "                                 Can specify 1 value (both hands) or 3 values (left_wrist,right_wrist,head)" << std::endl;
     std::cout << "                                 Keyboard controls: g/h = left hand +/- 0.1, b/v = right hand +/- 0.1" << std::endl;
@@ -4173,6 +4221,9 @@ int main(int argc, char const* argv[]) {
   bool zmq_conflate = false;  // default off; enable with --zmq-conflate
   bool zmq_verbose = false;
   bool enableMotionRecording = false;  // default off; enable with --enable-motion-recording
+  bool printLegTargets = false;
+  int printLegTargetInterval = 50;
+  int loopTimingInterval = 250;
   int zmq_out_port = 5557;
   std::string zmq_out_topic = "g1_debug";
   std::array<double, 3> initial_compliance = {0.5, 0.5, 0.0}; // initial compliance is 0.5 for both hands (keyboard controllable)
@@ -4354,6 +4405,31 @@ int main(int argc, char const* argv[]) {
     } else if (std::string(argv[i]) == "--enable-motion-recording") {
       enableMotionRecording = true;
       std::cout << "[INFO] Motion recording enabled" << std::endl;
+    } else if (std::string(argv[i]) == "--print-leg-targets") {
+      printLegTargets = true;
+      std::cout << "[INFO] Leg target debug printing enabled" << std::endl;
+    } else if (std::string(argv[i]) == "--print-leg-target-interval") {
+      if (i + 1 < argc) {
+        printLegTargetInterval = std::max(1, std::stoi(argv[i + 1]));
+        std::cout << "[INFO] Leg target debug interval: " << printLegTargetInterval << " control ticks" << std::endl;
+        i++;
+      } else {
+        std::cerr << "Error: --print-leg-target-interval requires an integer argument" << std::endl;
+        exit(1);
+      }
+    } else if (std::string(argv[i]) == "--loop-timing-interval") {
+      if (i + 1 < argc) {
+        loopTimingInterval = std::max(0, std::stoi(argv[i + 1]));
+        if (loopTimingInterval == 0) {
+          std::cout << "[INFO] Loop timing printing disabled" << std::endl;
+        } else {
+          std::cout << "[INFO] Loop timing interval: " << loopTimingInterval << " control ticks" << std::endl;
+        }
+        i++;
+      } else {
+        std::cerr << "Error: --loop-timing-interval requires an integer argument" << std::endl;
+        exit(1);
+      }
     } else if (std::string(argv[i]) == "--set-compliance") {
       if (i + 1 < argc) {
         // Parse compliance values (can be 1 or 3 values)
@@ -4438,7 +4514,10 @@ int main(int argc, char const* argv[]) {
     zmq_out_topic,
     enableMotionRecording,
     initial_compliance,
-    initial_max_close_ratio
+    initial_max_close_ratio,
+    printLegTargets,
+    printLegTargetInterval,
+    loopTimingInterval
   );
   std::cout << "[DEBUG] G1Deploy object created successfully!" << std::endl;
   
@@ -4465,4 +4544,3 @@ int main(int argc, char const* argv[]) {
   std::cout << "[DEBUG] Program exiting normally..." << std::endl;
   return 0;
 }
-

@@ -2,6 +2,8 @@
 .github/
 
 build/
+build_cache_from_wrong_mount/
+build_old_media_path/
 target/
 logs/
 *.trt

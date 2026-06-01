@@ -85,6 +85,8 @@ class XRobotoolkitSimVideoSenderConfig:
     jpeg_input_color: Literal["rgb", "bgr"] = "rgb"
     """Interpret SONIC camera arrays as RGB or BGR before encoding."""
 
+    test_pattern: bool = False
+    """Stream a generated color-bar test frame instead of reading SONIC cameras."""
 
 @dataclass
 class CameraRequestData:
@@ -232,8 +234,40 @@ def _compose_all_cameras(
     height: int,
     input_color: str,
 ) -> np.ndarray | None:
-    """Compose ego + wrist cameras into one mono canvas."""
+    """Compose global + ego/wrist cameras into one mono canvas."""
     available = {name: _to_bgr(image, input_color) for name, image in images.items()}
+
+    if "global_view" in available:
+        canvas = np.zeros((height, width, 3), dtype=np.uint8)
+
+        row_order = [
+            name for name in ("left_wrist", "global_view", "ego_view", "right_wrist") if name in available
+        ]
+        row_order.extend(
+            sorted(
+                name
+                for name in available
+                if name not in row_order
+            )
+        )
+        row_order = row_order[:4]
+
+        if not row_order:
+            return canvas
+
+        tile_w = width // len(row_order)
+        x0 = 0
+        for idx, name in enumerate(row_order):
+            x1 = width if idx == len(row_order) - 1 else x0 + tile_w
+            canvas[0:height, x0:x1] = _resize_letterbox(
+                _label(available[name], name),
+                x1 - x0,
+                height,
+            )
+            x0 = x1
+
+        return canvas
+
     ordered = [name for name in ("left_wrist", "ego_view", "right_wrist") if name in available]
     ordered.extend(sorted(name for name in available if name not in ordered))
 
@@ -282,6 +316,39 @@ def _format_output_frame(image_bgr: np.ndarray, width: int, height: int, stereo_
             frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
         return frame
     return _resize_letterbox(image_bgr, width, height)
+
+
+def _make_test_pattern(width: int, height: int, frame_count: int) -> np.ndarray:
+    colors = [
+        (0, 0, 255),
+        (0, 255, 0),
+        (255, 0, 0),
+        (0, 255, 255),
+        (255, 0, 255),
+        (255, 255, 0),
+        (255, 255, 255),
+        (0, 0, 0),
+    ]
+    frame = np.zeros((height, width, 3), dtype=np.uint8)
+    bar_w = max(1, width // len(colors))
+    for idx, color in enumerate(colors):
+        x0 = idx * bar_w
+        x1 = width if idx == len(colors) - 1 else min(width, (idx + 1) * bar_w)
+        frame[:, x0:x1] = color
+
+    y = int((frame_count * 7) % max(1, height))
+    cv2.line(frame, (0, y), (width - 1, y), (0, 0, 0), 4)
+    cv2.putText(
+        frame,
+        f"SONIC XRoboToolkit test {frame_count}",
+        (32, min(height - 32, 72)),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1.5,
+        (0, 0, 0),
+        4,
+        cv2.LINE_AA,
+    )
+    return frame
 
 
 def _parse_mode_set(value: str) -> set[int]:
@@ -422,10 +489,12 @@ class SimVideoSender:
             f"duplicate_render_modes={sorted(duplicate_render_modes)})"
         )
 
-        client = ComposedCameraClientSensor(
-            server_ip=self.config.camera_host,
-            port=self.config.camera_port,
-        )
+        client = None
+        if not self.config.test_pattern:
+            client = ComposedCameraClientSensor(
+                server_ip=self.config.camera_host,
+                port=self.config.camera_port,
+            )
         encoder = H264Encoder(width=width, height=height, fps=fps, bitrate=bitrate)
 
         try:
@@ -437,9 +506,17 @@ class SimVideoSender:
 
                 while not self.stop_event.is_set():
                     start = time.monotonic()
-                    sample = client.read(blocking=False)
-                    images = sample.get("images") if sample else None
-                    if images:
+                    images = None
+                    if self.config.test_pattern:
+                        output = _make_test_pattern(width, height, frame_count)
+                        for packet in encoder.encode(output):
+                            video_sock.sendall(struct.pack(">I", len(packet)) + packet)
+                        frame_count += 1
+                    elif client is not None:
+                        sample = client.read(blocking=False)
+                        images = sample.get("images") if sample else None
+
+                    if not self.config.test_pattern and images:
                         if self.config.camera_name == "all":
                             mono_width = width // 2 if effective_stereo_mode == "duplicate" else width
                             image_bgr = _compose_all_cameras(
@@ -487,7 +564,8 @@ class SimVideoSender:
         except Exception as exc:
             print(f"Streaming stopped with error: {exc}")
         finally:
-            client.close()
+            if client is not None:
+                client.close()
             print("Stream thread exited")
 
 

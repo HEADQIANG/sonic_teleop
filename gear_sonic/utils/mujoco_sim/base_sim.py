@@ -55,6 +55,7 @@ class DefaultEnv:
         if not camera_configs and offscreen and enable_image_publish:
             self.camera_configs = {
                 "ego_view": {"height": 480, "width": 640, "mjcf_name": "head_camera"},
+                "global_view": {"height": 480, "width": 640, "viewer_camera": True},
             }
             if self.config.get("HAND_TYPE") == "dex1":
                 self.camera_configs.update(
@@ -78,6 +79,7 @@ class DefaultEnv:
         self.elastic_band = None
 
         self.init_scene()
+        self._init_viewer_camera_configs()
         self.last_reward = 0
 
         self.offscreen = offscreen
@@ -283,6 +285,20 @@ class DefaultEnv:
                 self.mj_model, height=camera_config["height"], width=camera_config["width"]
             )
             self.renderers[camera_name] = renderer
+
+    def _init_viewer_camera_configs(self):
+        for camera_config in self.camera_configs.values():
+            if not camera_config.get("viewer_camera", False):
+                continue
+
+            camera = mujoco.MjvCamera()
+            camera.azimuth = 120
+            camera.elevation = -30
+            camera.distance = 2.0
+            camera.lookat = np.array([0, 0, 0.5])
+            camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+            camera.trackbodyid = self.mj_model.body("pelvis").id
+            camera_config["params"] = camera
 
     def compute_body_torques(self) -> np.ndarray:
         # PD control: tau = tau_ff + kp * (q_des - q) + kd * (dq_des - dq)

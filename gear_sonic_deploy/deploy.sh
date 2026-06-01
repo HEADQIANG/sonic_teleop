@@ -211,6 +211,11 @@ show_usage() {
     echo "  --input-type TYPE       Set the input type (default: zmq_manager)"
     echo "  --output-type TYPE      Set the output type (default: ros2)"
     echo "  --zmq-host HOST         Set the ZMQ host (default: localhost)"
+    echo "  --print-leg-targets    Print low-rate hip/knee/ankle pitch targets"
+    echo "  --print-leg-target-interval N"
+    echo "                           Print leg targets every N control ticks (default: 50)"
+    echo "  --loop-timing-interval N"
+    echo "                           Print loop timing every N control ticks, 0 disables it (default: 250)"
     echo ""
     echo "Interface modes:"
     echo "  sim              Use loopback interface for simulation (MuJoCo)"
@@ -251,6 +256,7 @@ MOTION_DATA="$MOTION_DATA_DEFAULT"
 INPUT_TYPE="$INPUT_TYPE_DEFAULT"
 OUTPUT_TYPE="$OUTPUT_TYPE_DEFAULT"
 ZMQ_HOST="$ZMQ_HOST_DEFAULT"
+USER_EXTRA_ARGS=""
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -313,6 +319,26 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             ZMQ_HOST="$2"
+            shift 2
+            ;;
+        --print-leg-targets)
+            USER_EXTRA_ARGS="$USER_EXTRA_ARGS --print-leg-targets"
+            shift
+            ;;
+        --print-leg-target-interval)
+            if [[ -z "$2" ]]; then
+                echo -e "${RED}Error: --print-leg-target-interval requires an integer argument${NC}" >&2
+                exit 1
+            fi
+            USER_EXTRA_ARGS="$USER_EXTRA_ARGS --print-leg-target-interval $2"
+            shift 2
+            ;;
+        --loop-timing-interval)
+            if [[ -z "$2" ]]; then
+                echo -e "${RED}Error: --loop-timing-interval requires an integer argument${NC}" >&2
+                exit 1
+            fi
+            USER_EXTRA_ARGS="$USER_EXTRA_ARGS --loop-timing-interval $2"
             shift 2
             ;;
         sim|real)
@@ -380,9 +406,9 @@ CHECKPOINT_ENCODER="${CHECKPOINT}_encoder.onnx"
 # ZMQ_HOST is already set from argument parsing above
 
 # Additional flags for simulation mode
-EXTRA_ARGS=""
+EXTRA_ARGS="$USER_EXTRA_ARGS"
 if [[ "$ENV_TYPE" == "sim" ]]; then
-    EXTRA_ARGS="--disable-crc-check"
+    EXTRA_ARGS="--disable-crc-check $EXTRA_ARGS"
     echo -e "${YELLOW}📋 Simulation mode: CRC check will be disabled${NC}"
     echo ""
 fi

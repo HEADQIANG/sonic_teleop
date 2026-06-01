@@ -535,9 +535,11 @@ def generate_finger_data(hand: str, trigger: float, grip: float) -> np.ndarray:
 
     thumb = 0
     middle = 10
-    # Control thumb based on shoulder button state (index 4 is thumb tip)
+    close_signal = max(float(trigger), float(grip))
+
+    # Control thumb based on trigger/grip state (index 4 is thumb tip)
     fingertips[4 + thumb, 0, 3] = 1.0  # open thumb
-    if trigger > 0.5:
+    if close_signal > 0.25:
         fingertips[4 + middle, 0, 3] = 1.0  # close middle
 
     return fingertips

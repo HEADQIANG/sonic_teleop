@@ -23,8 +23,10 @@ class G1Dex1GripperInverseKinematicsSolver(Solver):
         self.open_dist = 0.10   # Distance >= 0.10m -> fully open
         self.close_dist = 0.025 # Distance <= 0.025m -> fully closed
 
-        # Low-pass filter parameter (0 = no filter, 1 = no update)
-        self.alpha = 0.35
+        # Close quickly for grasp retention, open more slowly to avoid dropping
+        # objects on small controller-value glitches.
+        self.close_alpha = 0.80
+        self.open_alpha = 0.25
         self.filtered_q = self.open_q
 
     def register_robot(self, robot):
@@ -54,7 +56,7 @@ class G1Dex1GripperInverseKinematicsSolver(Solver):
         )
         q = self.close_q + ratio * (self.open_q - self.close_q)
 
-        # Apply low-pass filter for smooth control
-        self.filtered_q = self.alpha * q + (1.0 - self.alpha) * self.filtered_q
+        alpha = self.close_alpha if q < self.filtered_q else self.open_alpha
+        self.filtered_q = alpha * q + (1.0 - alpha) * self.filtered_q
 
         return np.array([self.filtered_q, self.filtered_q])

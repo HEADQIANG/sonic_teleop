@@ -131,6 +131,9 @@ class BaseConfig(ArgsConfigTemplate):
     simulator: str = "mujoco"
     """Simulator to use."""
 
+    robot_scene: Optional[str] = None
+    """Optional MuJoCo scene XML path overriding ROBOT_SCENE from the WBC YAML."""
+
     sim_sync_mode: bool = False
     """Whether to run the control loop in sync mode."""
 
@@ -332,6 +335,8 @@ class BaseConfig(ArgsConfigTemplate):
             wbc_config = yaml.load(file, Loader=yaml.FullLoader)
 
         wbc_config = override_wbc_config(wbc_config, self)
+        if self.robot_scene is not None:
+            wbc_config["ROBOT_SCENE"] = self.robot_scene
 
         return wbc_config
 
